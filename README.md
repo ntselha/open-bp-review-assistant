@@ -14,7 +14,8 @@ An open-source, device-agnostic prototype that turns a weekly home blood pressur
    4. **Routine**
 3. Fills an approved message template for each patient and checks its reading level (Flesch-Kincaid).
 4. Writes a short staff summary. With an API key, Claude writes it and every number is checked against the data. Without a key, a plain template summary is used.
-5. Produces a staff report and a review sheet. **Staff approve or edit every draft. The tool never diagnoses, recommends treatment, or contacts patients.**
+5. Lists any single reading of 180/120 or higher at the top of the report for same-day review, even when the weekly average looks normal (Whelton et al., 2017).
+6. Produces a staff report and a review sheet. **Staff approve or edit every draft. The tool never diagnoses, recommends treatment, or contacts patients.**
 
 ## Quick start
 
@@ -69,7 +70,7 @@ flowchart TD
     F["2 Flag implausible<br/><i>flag_implausible.py</i>"]
     A["3 Protocol adherence<br/><i>protocol_adherence.py</i><br/>Shimbo 2020; Muntner 2019"]
     S["4 Summary statistics<br/><i>summary_statistics.py</i>"]
-    T["5 BP threshold check<br/><i>bp_threshold.py</i><br/>Whelton 2017"]
+    T["5 BP threshold check<br/><i>bp_threshold.py</i><br/>Whelton 2017; severe-reading flag"]
     G{"6 Triage grouping<br/><i>triage.py</i>"}
     D["7 Draft message<br/><i>draft_message.py</i>"]
     R["10 Readability check<br/><i>readability_node.py</i><br/>Kincaid 1975 via textstat"]
@@ -88,6 +89,7 @@ flowchart TD
     A -- "sufficient (bool)" --> G
     S -- "days since last (int/None)" --> G
     T -- "BP category (str)" --> G
+    T -- "severe readings (list)" --> REP
     G -- "group (str)" --> D
     D -- "draft (str)" --> R
     R -- "draft + grade + status" --> REP
@@ -119,7 +121,7 @@ openbp/                      one module per wire-diagram component
   flag_implausible.py        2  disposable
   protocol_adherence.py      3  atomic protocol (Shimbo 2020; Muntner 2019)
   summary_statistics.py      4  disposable
-  bp_threshold.py            5  atomic protocol (Whelton 2017)
+  bp_threshold.py            5  atomic protocol (Whelton 2017), incl. severe-reading flag
   triage.py                  6  disposable, decision node
   draft_message.py           7  disposable
   llm_summary.py             8  disposable prompt + versioned LLM
@@ -148,6 +150,7 @@ All data in this repository is synthetic. `generate_synthetic_data.py` builds pa
 | `stopped` | Readings 2 to 3 weeks ago, then nothing | No recent readings |
 | `never_reported` | On the roster, no readings | No recent readings |
 | `implausible` | Like `regular_controlled`, plus typos (1400/80, 70/110) | Routine, typos flagged |
+| `severe_spike` | Like `regular_controlled`, plus one severe sitting (192/122) | Routine, severe reading listed first |
 
 It also adds a duplicate row, a bad date, and a non-numeric value for the validator to reject, and marks one patient as preferring Spanish.
 
@@ -172,7 +175,7 @@ The model ID is set in `config.yaml` (`llm.model`). The prompt tells the model t
 
 ### Test run with a real model (December 5, 2026)
 
-The staff-summary step was run on the synthetic data (seed 42, 12 patients) with `claude-haiku-5-5`.
+The staff-summary step was run on the synthetic data (seed 42, 12 patients, before the `severe_spike` pattern was added) with `claude-haiku-5-5`.
 
 **First attempt: a bug found and fixed.** The model returned an empty summary, and the number-match check passed it, because an empty summary contains no numbers to reject. The cause was the 400-token limit: the model reasons before it writes, and it used up the limit before writing any text. Two fixes followed:
 
@@ -209,6 +212,10 @@ Two tests describe known limitations. They are marked `xfail(strict=True)`: they
 - **English only.** Message templates are English only. Patients with another preferred language are flagged for translation, and the Flesch-Kincaid check applies to English text only.
 - **Readings are trusted as entered.** Timing relative to medication and measurement technique can't be checked from a readings file.
 - **Not clinically validated.** Thresholds and protocol rules come from the cited statements and can be set per program. This is a prototype tested on synthetic data only.
+
+## Licence
+
+Released under the [MIT License](LICENSE). Dependencies keep their own licences; textstat's syllable dictionaries are GPL/LGPL-licensed (pyphen, cmudict) and are installed separately, not bundled in this repository.
 
 ## References
 

@@ -10,7 +10,7 @@ flowchart TD
     F["2 Flag implausible<br/><i>flag_implausible.py</i><br/>range rules; flags, never deletes"]
     A["3 Protocol adherence<br/><i>protocol_adherence.py</i><br/>Shimbo 2020; Muntner 2019"]
     S["4 Summary statistics<br/><i>summary_statistics.py</i><br/>means, counts, days since last"]
-    T["5 BP threshold check<br/><i>bp_threshold.py</i><br/>Whelton 2017; default 130/80"]
+    T["5 BP threshold check<br/><i>bp_threshold.py</i><br/>Whelton 2017; default 130/80;<br/>flags any reading >= 180/120"]
     G{"6 Triage grouping<br/><i>triage.py</i><br/>1 No recent → 2 Too few →<br/>3 Above threshold → 4 Routine"}
     D["7 Draft message<br/><i>draft_message.py</i><br/>approved template; no LLM"]
     R["10 Readability check<br/><i>readability_node.py</i><br/>Flesch-Kincaid via textstat"]
@@ -30,6 +30,7 @@ flowchart TD
     A -- "sufficient (bool)" --> G
     S -- "days since last reading (int / None)" --> G
     T -- "BP category (str)" --> G
+    T -- "severe readings (list)" --> REP
     G -- "group (str)" --> D
     D -- "draft message (str)" --> R
     R -- "draft + grade (float) + status (str)" --> REP

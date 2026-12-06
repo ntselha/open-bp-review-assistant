@@ -15,6 +15,8 @@ workflow gets exercised:
     never_reported      on the roster, no readings at all        no_recent_readings
     implausible         like regular_controlled, plus entry      routine (typos are
                         typos (1400/80, 70/110)                  flagged, not used)
+    severe_spike        like regular_controlled, plus one        routine, with a
+                        severe sitting (192/122, 188/118)        severe-reading flag
 
 The file also gets three "messy" rows (a duplicate, a bad date and a
 non-numeric value) so the input validator has something to reject.
@@ -47,6 +49,7 @@ PATTERNS = {
     "stopped": (126, 79, range(14, 21)),
     "never_reported": (None, None, []),
     "implausible": (119, 75, range(0, 21)),
+    "severe_spike": (118, 74, range(0, 21)),
 }
 
 EXPECTED_GROUP = {
@@ -56,7 +59,11 @@ EXPECTED_GROUP = {
     "stopped": "no_recent_readings",
     "never_reported": "no_recent_readings",
     "implausible": "routine",
+    "severe_spike": "routine",
 }
+
+# Patterns that include at least one severe reading (>= 180/120).
+SEVERE_PATTERNS = {"severe_spike"}
 
 FIRST_NAMES = [
     "Alex", "Maria", "James", "Aisha", "Wei", "Rosa", "Daniel", "Grace",
@@ -106,6 +113,13 @@ def generate(per_pattern: int = 2, seed: int = 42, end_date: date = date(2026, 1
                 readings.append({"patient_id": pid, "reading_datetime":
                                  f"{end_date - timedelta(days=3)} 19:30:00",
                                  "systolic": 70, "diastolic": 110})
+            if pattern == "severe_spike":
+                # One severe sitting that the weekly average hides.
+                day = end_date - timedelta(days=1)
+                readings.append({"patient_id": pid, "reading_datetime": f"{day} 07:30:00",
+                                 "systolic": 192, "diastolic": 122})
+                readings.append({"patient_id": pid, "reading_datetime": f"{day} 07:32:00",
+                                 "systolic": 188, "diastolic": 118})
 
     # One patient prefers Spanish, to show the translation note in the report.
     roster[1]["preferred_language"] = "es"

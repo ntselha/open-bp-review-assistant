@@ -26,13 +26,13 @@ python run_workflow.py [--input PATH] [--roster PATH] [--config PATH] [--templat
 | `--templates` | `message_templates.json` |
 | `--out` | `output/` |
 
-Expose the same steps as a function `run(input_path, roster_path, config_path, templates_path, out_dir) -> dict` returning `{"meta", "patients", "summary", "rejected"}`, so tests can call it. `main()` parses the arguments, calls `run()`, and prints the review week, the count per group (using `GROUP_LABELS`), the implausible and rejected counts, the summary source, and the report path.
+Expose the same steps as a function `run(input_path, roster_path, config_path, templates_path, out_dir) -> dict` returning `{"meta", "patients", "summary", "rejected"}`, so tests can call it. `main()` parses the arguments, calls `run()`, and prints the review week, the count per group (using `GROUP_LABELS`), the implausible and rejected counts, the number of patients with a severe reading, the summary source, and the report path.
 
 ## Data assets (read with plain boilerplate)
 
 | File | How to read it |
 |---|---|
-| `config.yaml` | `yaml.safe_load`. Sections: `target_grade` (top level), `program`, `review`, `adherence`, `threshold`, `plausibility`, `llm`. |
+| `config.yaml` | `yaml.safe_load`. Sections: `target_grade` (top level), `program`, `review`, `adherence`, `threshold`, `severe`, `plausibility`, `llm`. |
 | `message_templates.json` | `json.loads`. A mapping `{group: template text}`. Call `check_templates(templates, GROUPS)` right after loading. |
 | `prompts/staff_summary_prompt.txt` | Read as text. The path comes from `config["llm"]["prompt_file"]`. |
 | Readings file | CSV: `pd.read_csv(path, dtype=str, keep_default_na=False)`. `.xlsx`/`.xls`: `pd.read_excel(path, dtype=str).fillna("")`. |
@@ -62,6 +62,7 @@ Expose the same steps as a function `run(input_path, roster_path, config_path, t
    - `week`: readings in the window.
    - `flagged`: `week` rows where `flag_implausible` is true.
    - `week_valid, first_day_dropped = apply_first_day_rule(week rows NOT flagged, config["adherence"])`.
+   - `severe = find_severe_readings(week rows NOT flagged, config["severe"])`. Use all plausible week readings here, before the first-day rule, so no severe reading is skipped.
 3. **Step 3:** `adherence = assess_adherence(week_valid, config["adherence"])`. Then set `adherence["first_day_dropped"] = first_day_dropped`.
 4. **Step 4:** `stats = summary_statistics(week_valid, all of the patient's rows with upto_report, report_date)`. Implausible readings count as contact for recency but are not averaged.
 5. **Step 5:** `category = bp_threshold_check(stats["mean_systolic"], stats["mean_diastolic"], adherence["sufficient"], config["threshold"])`.
@@ -74,6 +75,7 @@ Expose the same steps as a function `run(input_path, roster_path, config_path, t
    - `adherence`, `stats`, `bp_category`, `group`
    - `implausible_count`: the number of `flagged` rows
    - `implausible_reasons`: the list of `flagged["implausible_reason"]`
+   - `severe_readings`: the `severe` list (it does not change `group`)
    - `draft_message`
    - `readability`: only the `grade`, `passed`, and `status` keys
 
@@ -83,11 +85,13 @@ Sort patients by `(GROUPS.index(group), patient_id)`.
 ```
 {report_date, window_start (ISO strings), patients_reviewed,
  group_counts {group: count for every group in GROUPS},
- implausible_readings (sum of implausible_count), rejected_rows (len(rejected))}
+ implausible_readings (sum of implausible_count), rejected_rows (len(rejected)),
+ severe_threshold ("<systolic>/<diastolic>" from config["severe"]),
+ severe_patients (number of patients with any severe reading)}
 ```
 
 **Steps 8–9: LLM summary with number-match check.**
-- Build `source = {"meta": meta, "patients": [...]}`. Each patient entry has only `patient_id`, `group`, `bp_category`, `implausible_count`, `days_measured`, `mean_systolic`, `mean_diastolic`, and `days_since_last_reading`. Never include names.
+- Build `source = {"meta": meta, "patients": [...]}`. Each patient entry has only `patient_id`, `group`, `bp_category`, `implausible_count`, `severe_reading_count`, `days_measured`, `mean_systolic`, `mean_diastolic`, and `days_since_last_reading`. Never include names.
 - Set `source_json = json.dumps(source, indent=1)`.
 - Call:
   ```
@@ -106,12 +110,13 @@ Sort patients by `(GROUPS.index(group), patient_id)`.
 Run `python generate_synthetic_data.py` (seed 42, end date 2026-11-15), then `python run_workflow.py`. It should print:
 
 ```
-Review week 2026-11-09 to 2026-11-15: 12 patients
+Review week 2026-11-09 to 2026-11-15: 14 patients
   1. No recent readings                4
   2. Too few readings to interpret     2
   3. Above threshold                   2
-  4. Routine                           4
+  4. Routine                           6
 Implausible readings flagged: 4; rejected rows: 3
+Patients with a severe reading (>= 180/120): 2
 Staff summary source: template
 ```
 

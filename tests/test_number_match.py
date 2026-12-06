@@ -89,3 +89,14 @@ def test_template_summary_passes_its_own_check():
 def test_catches_number_attributed_to_wrong_patient():
     ok, _ = number_match("SYN-001 averaged 144.9 systolic.", SOURCE)  # 144.9 is SYN-003's
     assert not ok
+
+
+def test_template_summary_mentions_severe_patients_and_passes_check():
+    meta = dict(META, severe_patients=2, severe_threshold="180/120")
+    text = template_summary(meta)
+    assert "2 patients had at least one severe reading (180/120 or higher)" in text
+    assert number_match(text, json.dumps(meta))[0]
+
+
+def test_template_summary_omits_severe_sentence_when_none():
+    assert "severe" not in template_summary(dict(META, severe_patients=0, severe_threshold="180/120"))

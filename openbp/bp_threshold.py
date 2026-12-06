@@ -17,11 +17,30 @@ Input:  mean_systolic float|None, mean_diastolic float|None,
         threshold dict {systolic, diastolic}
 Output: BP category str: "above threshold" | "below threshold" | "not assessable"
         (not assessable when readings are insufficient or missing)
+
+Severe single readings (find_severe_readings)
+    Whelton et al. (2017) describe BP above 180 and/or 120 as a severe
+    elevation that needs prompt attention. A weekly mean can hide one such
+    reading, so any single plausible reading at or above the severe numbers
+    in config.yaml (severe: systolic, diastolic) is listed separately.
+    Input:  DataFrame of the patient's plausible readings in the review week
+            (reading_datetime, systolic, diastolic), severe dict
+    Output: list of dicts {reading_datetime str, systolic int, diastolic int},
+            oldest first; empty if none
 """
 
 from __future__ import annotations
 
 CATEGORIES = ("above threshold", "below threshold", "not assessable")
+
+
+def find_severe_readings(readings, severe: dict) -> list[dict]:
+    hit = readings[(readings["systolic"] >= severe["systolic"])
+                   | (readings["diastolic"] >= severe["diastolic"])]
+    hit = hit.sort_values("reading_datetime")
+    return [{"reading_datetime": t.strftime("%Y-%m-%d %H:%M"),
+             "systolic": int(s), "diastolic": int(d)}
+            for t, s, d in zip(hit["reading_datetime"], hit["systolic"], hit["diastolic"])]
 
 
 def bp_threshold_check(mean_systolic, mean_diastolic, sufficient: bool,

@@ -44,3 +44,11 @@ def test_write_csv(tmp_path):
     lines = (tmp_path / "r.csv").read_text(encoding="utf-8").splitlines()
     assert lines[0] == "patient_id,reading_datetime,systolic,diastolic"
     assert len(lines) == len(readings) + 1
+
+
+def test_severe_spike_pattern_has_a_severe_reading():
+    readings, roster = gen.generate(1, 42, END)
+    pid = next(r["patient_id"] for r in roster if r["synthetic_pattern"] == "severe_spike")
+    mine = [r for r in readings if r["patient_id"] == pid]
+    assert any(r["systolic"] >= 180 or r["diastolic"] >= 120 for r in mine)
+    assert gen.SEVERE_PATTERNS <= set(gen.PATTERNS)

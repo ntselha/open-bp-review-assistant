@@ -40,7 +40,7 @@ def test_every_pattern_lands_in_expected_group(synthetic_run):
 def test_counts(synthetic_run):
     meta = synthetic_run[0]["meta"]
     assert meta["group_counts"] == {"no_recent_readings": 4, "too_few_readings": 2,
-                                    "above_threshold": 2, "routine": 4}
+                                    "above_threshold": 2, "routine": 6}
     assert meta["implausible_readings"] == 4 and meta["rejected_rows"] == 3
 
 
@@ -72,3 +72,17 @@ def test_outputs_written(synthetic_run):
     audit = json.loads((out / "audit_log.json").read_text(encoding="utf-8"))
     assert audit["settings"]["llm"]["model"] == "claude-haiku-5-5"
     assert len(audit["rejected_rows"]) == 3
+
+
+def test_severe_reading_flagged_even_when_average_is_routine(synthetic_run):
+    result, roster, out = synthetic_run
+    expected = {r["patient_id"] for r in roster if r["synthetic_pattern"] in gen.SEVERE_PATTERNS}
+    flagged = {p["patient_id"] for p in result["patients"] if p["severe_readings"]}
+    assert flagged == expected and len(expected) == 2
+    for p in result["patients"]:
+        if p["patient_id"] in expected:
+            assert p["group"] == "routine"          # the weekly mean hides it
+            assert p["stats"]["mean_systolic"] < 130
+    assert result["meta"]["severe_patients"] == 2
+    page = (out / "staff_review_report.html").read_text(encoding="utf-8")
+    assert page.index("Severe readings: review today (2)") < page.index("No recent readings")

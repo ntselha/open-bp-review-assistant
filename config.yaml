@@ -29,6 +29,14 @@ threshold:
   systolic: 130
   diastolic: 80
 
+# Severe single readings (Whelton et al., 2017: >180 and/or >120 is a severe
+# elevation needing prompt attention; flagged here at or above these numbers).
+# They are listed at the top of the report for same-day staff review and do
+# not change the patient's outreach group.
+severe:
+  systolic: 180
+  diastolic: 120
+
 # Plausibility range: readings outside it are flagged and left out of averages
 plausibility:
   systolic_min: 70

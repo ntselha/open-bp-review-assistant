@@ -65,3 +65,26 @@ def test_text_is_escaped():
     bad = [patient("SYN-009", "routine", name="<script>alert(1)</script>")]
     page = render_html(bad, SUMMARY, [], META)
     assert "<script>" not in page and "&lt;script&gt;" in page
+
+
+def test_severe_section_first_and_lists_readings():
+    p = patient("SYN-013", "routine", "Kofi")
+    p["severe_readings"] = [{"reading_datetime": "2026-11-14 07:30", "systolic": 192, "diastolic": 122}]
+    page = render_html(PATIENTS + [p], SUMMARY, [], dict(META, severe_threshold="180/120"))
+    assert "Severe readings: review today (1)" in page
+    assert "192/122 on 2026-11-14 07:30" in page
+    assert page.index("Severe readings") < page.index("No recent readings")
+
+
+def test_severe_section_says_none_when_none():
+    page = render_html(PATIENTS, SUMMARY, [], dict(META, severe_threshold="180/120"))
+    assert "Severe readings: review today (0)" in page
+    assert "No readings at or above 180/120 this week" in page
+
+
+def test_review_sheet_has_severe_column(tmp_path):
+    p = patient("SYN-013", "routine")
+    p["severe_readings"] = [{"reading_datetime": "2026-11-14 07:30", "systolic": 192, "diastolic": 122}]
+    paths = write_staff_report([p], SUMMARY, [], META, tmp_path)
+    sheet = pd.read_csv(paths["review_sheet"], keep_default_na=False)
+    assert sheet["severe_readings"].tolist() == ["192/122 on 2026-11-14 07:30"]

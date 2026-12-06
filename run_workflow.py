@@ -22,7 +22,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from openbp.bp_threshold import bp_threshold_check
+from openbp.bp_threshold import bp_threshold_check, find_severe_readings
 from openbp.draft_message import check_templates, draft_message
 from openbp.flag_implausible import flag_implausible
 from openbp.llm_summary import llm_staff_summary
@@ -104,6 +104,7 @@ def run(input_path=DEFAULTS["input"], roster_path=DEFAULTS["roster"],
         week_valid, first_day_dropped = apply_first_day_rule(
             week[~week["flag_implausible"]], cfg["adherence"])
         flagged = week[week["flag_implausible"]]
+        severe = find_severe_readings(week[~week["flag_implausible"]], cfg["severe"])  # 5
 
         adherence = assess_adherence(week_valid, cfg["adherence"])                # 3
         adherence["first_day_dropped"] = first_day_dropped
@@ -127,6 +128,7 @@ def run(input_path=DEFAULTS["input"], roster_path=DEFAULTS["roster"],
             "group": group,
             "implausible_count": int(len(flagged)),
             "implausible_reasons": flagged["implausible_reason"].tolist(),
+            "severe_readings": severe,
             "draft_message": draft,
             "readability": {k: readability[k] for k in ("grade", "passed", "status")},
         })
@@ -139,12 +141,15 @@ def run(input_path=DEFAULTS["input"], roster_path=DEFAULTS["roster"],
         "group_counts": {g: sum(p["group"] == g for p in patients) for g in GROUPS},
         "implausible_readings": sum(p["implausible_count"] for p in patients),
         "rejected_rows": len(rejected),
+        "severe_threshold": f"{cfg['severe']['systolic']}/{cfg['severe']['diastolic']}",
+        "severe_patients": sum(bool(p["severe_readings"]) for p in patients),
     }
 
     # 8-9. LLM summary, checked against its source; template fallback
     source = {"meta": meta, "patients": [{
         "patient_id": p["patient_id"], "group": p["group"],
         "bp_category": p["bp_category"], "implausible_count": p["implausible_count"],
+        "severe_reading_count": len(p["severe_readings"]),
         "days_measured": p["adherence"]["days_measured"],
         "mean_systolic": p["stats"]["mean_systolic"],
         "mean_diastolic": p["stats"]["mean_diastolic"],
@@ -195,6 +200,7 @@ def main() -> None:
         print(f"  {GROUP_LABELS[g]:<36} {m['group_counts'][g]}")
     print(f"Implausible readings flagged: {m['implausible_readings']}; "
           f"rejected rows: {m['rejected_rows']}")
+    print(f"Patients with a severe reading (>= {m['severe_threshold']}): {m['severe_patients']}")
     print(f"Staff summary source: {result['summary']['source']}")
     print(f"Report written to {Path(args.out) / 'staff_review_report.html'}")
 

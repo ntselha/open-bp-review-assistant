@@ -39,6 +39,10 @@ def number_match(summary: str, source_json: str) -> tuple[bool, list[str]]:
 
 def template_summary(meta: dict) -> str:
     c = meta["group_counts"]
+    severe = ""
+    if meta.get("severe_patients"):
+        severe = (f" {meta['severe_patients']} patients had at least one severe reading "
+                  f"({meta['severe_threshold']} or higher) and are listed first for same-day review.")
     return (
         f"Review week {meta['window_start']} to {meta['report_date']}: "
         f"{meta['patients_reviewed']} patients reviewed. "
@@ -47,6 +51,7 @@ def template_summary(meta: dict) -> str:
         f"{c['above_threshold']} above threshold, and {c['routine']} routine. "
         f"{meta['implausible_readings']} implausible readings were flagged and "
         f"{meta['rejected_rows']} input rows were rejected; see the audit log."
+        + severe
     )
 
 
