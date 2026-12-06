@@ -8,7 +8,8 @@ Catches made-up values in the LLM summary before staff see it.
         their parts (2026-11-15 -> 2026, 11, 15).
 
     verified_summary(source_json, generate, fallback_text) -> dict
-        Calls generate() (the LLM step). If the summary fails the check,
+        Calls generate() (the LLM step). An empty summary counts as a
+        failure. If the summary fails the check,
         regenerates once. If it fails again, or the LLM step is skipped,
         uses fallback_text. Returns {text, source: "llm"|"template", attempts}.
 
@@ -57,6 +58,10 @@ def verified_summary(source_json: str, generate: Callable[[], tuple],
         if text is None:
             attempts.append({"status": "skipped", "note": note})
             break
+        if not text.strip():  # an empty summary has no numbers, so it would pass
+            attempts.append({"status": "fail", "note": f"{note}; empty summary",
+                             "invented_numbers": []})
+            continue
         ok, invented = number_match(text, source_json)
         attempts.append({"status": "pass" if ok else "fail", "note": note,
                          "invented_numbers": invented})

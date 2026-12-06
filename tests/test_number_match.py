@@ -59,6 +59,19 @@ def test_falls_back_to_template_after_two_failures():
     assert [a["status"] for a in out["attempts"]] == ["fail", "fail"]
 
 
+def test_empty_summary_is_a_failure_not_a_pass():
+    # Found in the first real-model run: an empty summary has no numbers,
+    # so it passed the check and staff would have seen a blank summary.
+    out = verified_summary(SOURCE, generator("", "   "), "fallback")
+    assert out["source"] == "template" and out["text"] == "fallback"
+    assert [a["status"] for a in out["attempts"]] == ["fail", "fail"]
+
+
+def test_empty_then_good_summary_uses_second():
+    out = verified_summary(SOURCE, generator("", "12 patients reviewed."), "fallback")
+    assert out["source"] == "llm" and out["text"] == "12 patients reviewed."
+
+
 def test_skipped_llm_uses_template():
     out = verified_summary(SOURCE, lambda: (None, "ANTHROPIC_API_KEY not set"), "fallback")
     assert out["source"] == "template" and out["attempts"][0]["status"] == "skipped"

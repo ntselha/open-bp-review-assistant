@@ -162,11 +162,30 @@ The same seed always produces the same file.
 
 ```bash
 pip install -r requirements-llm.txt
-set ANTHROPIC_API_KEY=your-key       # Mac: export ANTHROPIC_API_KEY=your-key
+$env:ANTHROPIC_API_KEY="your-key"   # Windows PowerShell; Mac: export ANTHROPIC_API_KEY=your-key
 python run_workflow.py
 ```
 
-The model ID is set in `config.yaml` (`llm.model`). The prompt tells the model to use only the numbers given and never to interpret results clinically. The number-match check rejects any summary containing a number that isn't in the data. It regenerates once, then falls back to the template summary. Never commit your API key.
+The model ID is set in `config.yaml` (`llm.model`). The prompt tells the model to use only the numbers given and never to interpret results clinically. The number-match check rejects any summary that is empty or contains a number that isn't in the data. It regenerates once, then falls back to the template summary. Never commit your API key.
+
+**Without a key, the template summary is the default**, so the workflow, the tests and GitHub Actions never call the model.
+
+### Test run with a real model (December 5, 2026)
+
+The staff-summary step was run on the synthetic data (seed 42, 12 patients) with `claude-haiku-5-5`.
+
+**First attempt: a bug found and fixed.** The model returned an empty summary, and the number-match check passed it, because an empty summary contains no numbers to reject. The cause was the 400-token limit: the model reasons before it writes, and it used up the limit before writing any text. Two fixes followed:
+
+- An empty summary now counts as a failure, so it is regenerated once and then replaced by the template.
+- `max_tokens` was raised to 1024, and the audit log now records why the model stopped (`stop_reason`) and what it returned.
+
+Tests for both are in `tests/test_number_match.py` and `tests/test_llm_summary.py`.
+
+**Second attempt: passed.** The number-match check passed on the first try (`stop_reason=end_turn`, no invented numbers). Every count, patient ID and date in the summary was checked by hand against `patient_results.json` and is correct. The summary makes no clinical interpretation:
+
+> Of the 12 patients reviewed, 4 are in the no_recent_readings group, 2 in the too_few_readings group, 2 in the above_threshold group, and 4 in the routine group. Patients SYN-007, SYN-008, SYN-009, and SYN-010 have no measured days in the window starting 2026-11-09, and SYN-005 and SYN-006 each have only 2 days measured, so their categories are not assessable. SYN-003 and SYN-004 are both in the above threshold category, with 7 days measured each. Staff should check the 4 implausible readings, 2 each from SYN-011 and SYN-012, along with the 3 rejected rows. This summary covers the report dated 2026-11-15.
+
+This is one run on synthetic data. The model's wording can differ between runs, which is why every summary is re-checked.
 
 ## Tests
 

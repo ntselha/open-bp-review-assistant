@@ -41,5 +41,5 @@ plausibility:
 llm:
   enabled: true
   model: claude-haiku-5-5
-  max_tokens: 400
+  max_tokens: 1024             # room for a short summary; most runs use far fewer
   prompt_file: prompts/staff_summary_prompt.txt
