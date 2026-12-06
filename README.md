@@ -93,7 +93,7 @@ flowchart TD
     G -- "group (str)" --> D
     D -- "draft (str)" --> R
     R -- "draft + grade + status" --> REP
-    G -- "all results (JSON str)" --> L
+    G -- "results, IDs replaced (JSON str)" --> L
     L -- "summary (str)" --> N
     N -. "fail → regenerate once" .-> L
     N -- "verified or template summary" --> REP
@@ -171,6 +171,8 @@ python run_workflow.py
 
 The model ID is set in `config.yaml` (`llm.model`). The prompt tells the model to use only the numbers given and never to interpret results clinically. The number-match check rejects any summary that is empty or contains a number that isn't in the data. It regenerates once, then falls back to the template summary. Never commit your API key.
 
+**What the model sees.** Before anything is sent, every patient ID is replaced with a temporary code (P01, P02, ...), and names are never included. The model sees only codes, groups and numbers. The real IDs are put back into the summary on your computer, after it passes the number check, and the code list is never saved.
+
 **Without a key, the template summary is the default**, so the workflow, the tests and GitHub Actions never call the model.
 
 ### Test run with a real model (December 5, 2026)
@@ -206,6 +208,13 @@ Two tests describe known limitations. They are marked `xfail(strict=True)`: they
 |---|---|---|
 | `test_flag_implausible.py::test_catches_in_range_typo` | Range rules can't catch a typo that stays in range, such as 151 entered instead of 115. | Staff see every patient's mean and can check unusual values. |
 | `test_number_match.py::test_catches_number_attributed_to_wrong_patient` | The number-match check confirms each number exists in the data, not that it belongs to the patient named next to it. | The summary is advisory. Each patient's own numbers appear in the report table. |
+
+## Privacy safeguards
+
+- **Real data can't be committed by accident.** `.gitignore` ignores every file in `data/` except the two synthetic files, plus `output/` and `.env`. `tests/test_repo_safety.py` checks this.
+- **Keep real files outside this folder anyway**, in a location your organization approves.
+- **The model never sees real patient IDs or names** (see "What the model sees" above).
+- **Not covered by the code:** encryption, access control and deleting old outputs. These belong to the organization that adopts the tool.
 
 ## Limitations
 

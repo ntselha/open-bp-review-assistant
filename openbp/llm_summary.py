@@ -12,11 +12,39 @@ Output: (summary text str, note str), or (None, reason str) when the step
         is skipped: disabled in config, ANTHROPIC_API_KEY not set, or the
         anthropic package not installed. The workflow then uses the template
         summary, so it always runs without a key.
+
+Patient IDs never reach the model
+    pseudonymize_ids(source) -> (masked source, codes)
+        Replaces every patient_id in source["patients"] with a temporary code
+        (P01, P02, ...) in report order. Names are never in the source. The
+        input is not modified; the code-to-ID map stays on this computer.
+    restore_ids(text, codes) -> text
+        Puts the real IDs back into the model's summary after it has passed
+        the number-match check. Unknown codes are left as they are.
 """
 
 from __future__ import annotations
 
+import copy
 import os
+import re
+
+_CODE = re.compile(r"\bP\d+\b")
+
+
+def pseudonymize_ids(source: dict) -> tuple[dict, dict]:
+    masked = copy.deepcopy(source)
+    width = max(2, len(str(len(masked.get("patients", [])))))
+    codes = {}
+    for i, patient in enumerate(masked.get("patients", []), start=1):
+        code = f"P{i:0{width}d}"
+        codes[code] = patient["patient_id"]
+        patient["patient_id"] = code
+    return masked, codes
+
+
+def restore_ids(text: str, codes: dict) -> str:
+    return _CODE.sub(lambda m: codes.get(m.group(0), m.group(0)), text)
 
 
 def llm_staff_summary(results_json: str, llm: dict, prompt_template: str,

@@ -84,3 +84,37 @@ def test_config_gives_room_for_a_summary():
     import yaml
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
     assert cfg["llm"]["max_tokens"] >= 1024
+
+
+# --- Patient IDs replaced before sending -------------------------------------
+
+import json  # noqa: E402
+
+from openbp.llm_summary import pseudonymize_ids, restore_ids  # noqa: E402
+
+SOURCE = {"meta": {"patients_reviewed": 3, "report_date": "2026-11-15"},
+          "patients": [{"patient_id": "MRN-448201", "mean_systolic": 144.9},
+                       {"patient_id": "MRN-551302", "mean_systolic": 118.7},
+                       {"patient_id": "MRN-662403", "mean_systolic": None}]}
+
+
+def test_ids_replaced_with_codes_in_order():
+    masked, codes = pseudonymize_ids(SOURCE)
+    assert [p["patient_id"] for p in masked["patients"]] == ["P01", "P02", "P03"]
+    assert codes == {"P01": "MRN-448201", "P02": "MRN-551302", "P03": "MRN-662403"}
+    assert "MRN" not in json.dumps(masked)
+    assert masked["meta"] == SOURCE["meta"]
+    assert SOURCE["patients"][0]["patient_id"] == "MRN-448201"   # input untouched
+
+
+def test_restore_puts_real_ids_back():
+    _, codes = pseudonymize_ids(SOURCE)
+    text = "P01 averaged 144.9; P03 has no readings. P99 is unknown."
+    assert restore_ids(text, codes) == ("MRN-448201 averaged 144.9; MRN-662403 has no "
+                                        "readings. P99 is unknown.")
+
+
+def test_codes_do_not_collide_past_nine_patients():
+    source = {"patients": [{"patient_id": f"ID{i}"} for i in range(1, 13)]}
+    _, codes = pseudonymize_ids(source)
+    assert restore_ids("P01 and P10 and P12", codes) == "ID1 and ID10 and ID12"

@@ -13,3 +13,9 @@ output/
 
 # Secrets
 .env
+
+# Real patient data must never be committed. Only the two synthetic files in
+# data/ are allowed; any other file placed there is ignored by git.
+data/*
+!data/synthetic_readings.csv
+!data/synthetic_roster.csv

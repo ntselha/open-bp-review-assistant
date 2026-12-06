@@ -14,7 +14,7 @@ flowchart TD
     G{"6 Triage grouping<br/><i>triage.py</i><br/>1 No recent → 2 Too few →<br/>3 Above threshold → 4 Routine"}
     D["7 Draft message<br/><i>draft_message.py</i><br/>approved template; no LLM"]
     R["10 Readability check<br/><i>readability_node.py</i><br/>Flesch-Kincaid via textstat"]
-    L["8 LLM staff summary<br/><i>llm_summary.py</i><br/>pinned Claude model; skipped without key"]
+    L["8 LLM staff summary<br/><i>llm_summary.py</i><br/>pinned Claude model; skipped without key;<br/>real IDs restored after the check"]
     N["9 Number-match check<br/><i>number_match.py</i><br/>fail → regenerate once → template"]
     REP["11 Staff review report<br/><i>staff_report.py</i><br/>HTML + review sheet; human approves"]
     OUT[/"staff_review_report.html, review_sheet.csv,<br/>patient_results.json, audit_log.json"/]
@@ -34,7 +34,7 @@ flowchart TD
     G -- "group (str)" --> D
     D -- "draft message (str)" --> R
     R -- "draft + grade (float) + status (str)" --> REP
-    G -- "all patient results (JSON str)" --> L
+    G -- "patient results, IDs replaced by codes (JSON str)" --> L
     L -- "summary text (str)" --> N
     N -. "fail → regenerate once" .-> L
     N -- "verified or template summary (str)" --> REP

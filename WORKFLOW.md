@@ -92,14 +92,15 @@ Sort patients by `(GROUPS.index(group), patient_id)`.
 
 **Steps 8–9: LLM summary with number-match check.**
 - Build `source = {"meta": meta, "patients": [...]}`. Each patient entry has only `patient_id`, `group`, `bp_category`, `implausible_count`, `severe_reading_count`, `days_measured`, `mean_systolic`, `mean_diastolic`, and `days_since_last_reading`. Never include names.
-- Set `source_json = json.dumps(source, indent=1)`.
+- Replace patient IDs before anything is sent: `masked, codes = pseudonymize_ids(source)`, then `masked_json = json.dumps(masked, indent=1)`. Never send `source` itself.
 - Call:
   ```
   summary = verified_summary(
-      source_json,
-      generate=lambda: llm_staff_summary(source_json, config["llm"], prompt_text),
+      masked_json,
+      generate=lambda: llm_staff_summary(masked_json, config["llm"], prompt_text),
       fallback_text=template_summary(meta))
   ```
+- If `summary["source"] == "llm"`, set `summary["text"] = restore_ids(summary["text"], codes)`. Then set `summary["patient_ids_replaced_before_sending"] = True`. Never write `codes` to any output file.
 
 **Step 11: Outputs.** Call `write_staff_report(patients, summary, rejected, meta, out_dir)`. It creates `out_dir` and writes `staff_review_report.html` and `review_sheet.csv`. Then write:
 - `patient_results.json`: `{"meta", "patients"}`, with indent 2.

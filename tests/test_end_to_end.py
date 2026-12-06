@@ -86,3 +86,23 @@ def test_severe_reading_flagged_even_when_average_is_routine(synthetic_run):
     assert result["meta"]["severe_patients"] == 2
     page = (out / "staff_review_report.html").read_text(encoding="utf-8")
     assert page.index("Severe readings: review today (2)") < page.index("No recent readings")
+
+
+def test_model_never_sees_real_patient_ids(tmp_path, monkeypatch):
+    readings, roster = gen.generate(per_pattern=1, seed=42, end_date=date(2026, 11, 15))
+    gen.write_csv(tmp_path / "r.csv", readings, FIELDS_R)
+    gen.write_csv(tmp_path / "p.csv", roster, FIELDS_P)
+    sent = []
+
+    def fake_llm(results_json, llm, prompt):
+        sent.append(results_json)
+        return "P01 and P02 need outreach.", "fake model"
+
+    monkeypatch.setattr(wf, "llm_staff_summary", fake_llm)
+    result = wf.run(tmp_path / "r.csv", tmp_path / "p.csv", out_dir=tmp_path / "out")
+    assert sent and "SYN-" not in sent[0]
+    for row in roster:                                    # no names either
+        assert row["first_name"] not in sent[0]
+    first_two = [p["patient_id"] for p in result["patients"][:2]]
+    assert result["summary"]["text"] == f"{first_two[0]} and {first_two[1]} need outreach."
+    assert result["summary"]["patient_ids_replaced_before_sending"] is True

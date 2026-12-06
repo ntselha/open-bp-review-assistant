@@ -25,7 +25,7 @@ import yaml
 from openbp.bp_threshold import bp_threshold_check, find_severe_readings
 from openbp.draft_message import check_templates, draft_message
 from openbp.flag_implausible import flag_implausible
-from openbp.llm_summary import llm_staff_summary
+from openbp.llm_summary import llm_staff_summary, pseudonymize_ids, restore_ids
 from openbp.number_match import template_summary, verified_summary
 from openbp.protocol_adherence import apply_first_day_rule, assess_adherence
 from openbp.readability_node import ReadabilityConfig, check_readability
@@ -145,7 +145,9 @@ def run(input_path=DEFAULTS["input"], roster_path=DEFAULTS["roster"],
         "severe_patients": sum(bool(p["severe_readings"]) for p in patients),
     }
 
-    # 8-9. LLM summary, checked against its source; template fallback
+    # 8-9. LLM summary, checked against its source; template fallback.
+    # Patient IDs are replaced with temporary codes before anything leaves this
+    # computer, and put back only after the summary passes the number check.
     source = {"meta": meta, "patients": [{
         "patient_id": p["patient_id"], "group": p["group"],
         "bp_category": p["bp_category"], "implausible_count": p["implausible_count"],
@@ -155,12 +157,16 @@ def run(input_path=DEFAULTS["input"], roster_path=DEFAULTS["roster"],
         "mean_diastolic": p["stats"]["mean_diastolic"],
         "days_since_last_reading": p["stats"]["days_since_last_reading"],
     } for p in patients]}
-    source_json = json.dumps(source, indent=1)
+    masked, codes = pseudonymize_ids(source)
+    masked_json = json.dumps(masked, indent=1)
     prompt = (HERE / cfg["llm"]["prompt_file"]).read_text(encoding="utf-8")
     summary = verified_summary(
-        source_json,
-        generate=lambda: llm_staff_summary(source_json, cfg["llm"], prompt),
+        masked_json,
+        generate=lambda: llm_staff_summary(masked_json, cfg["llm"], prompt),
         fallback_text=template_summary(meta))
+    if summary["source"] == "llm":
+        summary["text"] = restore_ids(summary["text"], codes)
+    summary["patient_ids_replaced_before_sending"] = True
 
     # 11. Outputs for staff, plus machine-readable results and an audit log
     out_dir = Path(out_dir)
