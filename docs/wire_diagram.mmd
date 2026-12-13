@@ -1,55 +1,67 @@
-flowchart TD
-    %% Open BP Review Assistant: wire diagram matching the code in openbp/
-    IN[/"readings file<br/>(CSV / XLSX)"/]
-    ROSTER[/"roster.csv<br/>(optional)"/]
-    CFG[("config.yaml")]
-    TPL[("message_templates.json")]
-    PROMPT[("prompts/staff_summary_prompt.txt")]
+flowchart TB
+    synthetic_readings[("synthetic_readings.csv")]:::data
+    synthetic_roster[("synthetic_roster.csv")]:::data
+    config[("config.yaml")]:::data
+    message_templates[("message_templates.json")]:::data
+    staff_summary_prompt[("staff_summary_prompt.txt")]:::data
+    validate_input["<b>Validate input</b><br/>Keeps well-formed reading rows and sets aside rejected rows"]:::untyped
+    flag_implausible["<b>Flag implausible</b><br/>Flags readings outside the plausibility range so they are left out of averages"]:::untyped
+    find_severe_readings["<b>Find severe readings</b><br/>Lists any plausible reading at or above the severe threshold; it does not change the group"]:::untyped
+    apply_first_day_rule["<b>Apply first day rule</b><br/>Optionally drops the first day of the review week"]:::untyped
+    assess_adherence["<b>Assess adherence</b><br/>Checks the week against the home monitoring protocol and decides if readings are sufficient"]:::untyped
+    summary_statistics["<b>Summary statistics</b><br/>Computes mean BP and days since the last reading"]:::untyped
+    bp_threshold_check["<b>BP threshold check</b><br/>Compares mean BP with the threshold to give a BP category"]:::untyped
+    triage["<b>Triage</b><br/>Assigns one of four outreach groups, checking missing data first"]:::untyped
+    check_templates["<b>Check templates</b><br/>Confirms there is a message template for every group"]:::untyped
+    draft_message["<b>Draft message</b><br/>Fills the group's template with the patient's first name and clinic details"]:::untyped
+    check_readability["<b>Check readability</b><br/>Scores each draft's Flesch-Kincaid grade with textstat against the target grade"]:::untyped
+    pseudonymize_ids["<b>Pseudonymize IDs</b><br/>Replaces patient IDs with temporary codes before anything is sent"]:::untyped
+    verified_summary["<b>Verified summary</b><br/>Gets a staff summary from Claude (llm_staff_summary) and checks every number against the data, regenerating once; otherwise uses the template summary"]:::untyped
+    summary_check{"Glue rule<br/>summary came from the model, or from the template"}:::decision
+    restore_ids["<b>Restore IDs</b><br/>Puts the real patient IDs back into the model's summary"]:::untyped
+    write_staff_report["<b>Write staff report</b><br/>Writes the staff report and the review sheet"]:::untyped
+    report_files[/"staff_review_report.html, review_sheet.csv"/]:::data
+    glue_outputs[/"Output files: patient_results.json, audit_log.json"/]:::data
+    staff_out(["Staff"]):::person
 
-    V["1 Validate input<br/><i>validate_input.py</i><br/>required columns, dates, numbers, duplicates"]
-    F["2 Flag implausible<br/><i>flag_implausible.py</i><br/>range rules; flags, never deletes"]
-    A["3 Protocol adherence<br/><i>protocol_adherence.py</i><br/>Shimbo 2020; Muntner 2019"]
-    S["4 Summary statistics<br/><i>summary_statistics.py</i><br/>means, counts, days since last"]
-    T["5 BP threshold check<br/><i>bp_threshold.py</i><br/>Whelton 2017; default 130/80;<br/>flags any reading >= 180/120"]
-    G{"6 Triage grouping<br/><i>triage.py</i><br/>1 No recent → 2 Too few →<br/>3 Above threshold → 4 Routine"}
-    D["7 Draft message<br/><i>draft_message.py</i><br/>approved template; no LLM"]
-    R["10 Readability check<br/><i>readability_node.py</i><br/>Flesch-Kincaid via textstat"]
-    L["8 LLM staff summary<br/><i>llm_summary.py</i><br/>pinned Claude model; skipped without key;<br/>real IDs restored after the check"]
-    N["9 Number-match check<br/><i>number_match.py</i><br/>fail → regenerate once → template"]
-    REP["11 Staff review report<br/><i>staff_report.py</i><br/>HTML + review sheet; human approves"]
-    OUT[/"staff_review_report.html, review_sheet.csv,<br/>patient_results.json, audit_log.json"/]
-    SYN["12 Synthetic data<br/><i>generate_synthetic_data.py</i><br/>test fixture"]
+    synthetic_readings -- "raw readings (DataFrame)" --> validate_input
+    validate_input -- "clean readings (DataFrame)" --> flag_implausible
+    config -- "plausibility limits (dict)" --> flag_implausible
+    flag_implausible -- "plausible week readings (DataFrame)" --> find_severe_readings
+    config -- "severe threshold (dict)" --> find_severe_readings
+    flag_implausible -- "plausible week readings (DataFrame)" --> apply_first_day_rule
+    config -- "adherence rules (dict)" --> apply_first_day_rule
+    apply_first_day_rule -- "valid week readings (DataFrame)" --> assess_adherence
+    apply_first_day_rule -- "valid week readings (DataFrame)" --> summary_statistics
+    flag_implausible -- "all readings up to report date (DataFrame)" --> summary_statistics
+    assess_adherence -- "sufficient (bool)" --> bp_threshold_check
+    summary_statistics -- "mean systolic and diastolic (float)" --> bp_threshold_check
+    config -- "BP threshold (dict)" --> bp_threshold_check
+    bp_threshold_check -- "BP category (str)" --> triage
+    assess_adherence -- "sufficient (bool)" --> triage
+    summary_statistics -- "days since last reading (int)" --> triage
+    message_templates -- "templates (dict)" --> check_templates
+    triage -- "group (str)" --> draft_message
+    check_templates -- "checked templates (dict)" --> draft_message
+    synthetic_roster -- "first name (str)" --> draft_message
+    draft_message -- "draft message (str)" --> check_readability
+    check_readability -- "patient results (list[dict])" --> pseudonymize_ids
+    pseudonymize_ids -- "masked results (JSON str)" --> verified_summary
+    staff_summary_prompt -- "prompt text (str)" --> verified_summary
+    verified_summary -- "summary (dict)" --> summary_check
+    summary_check -- "model · summary with codes (dict)" --> restore_ids
+    summary_check -- "template · template summary (dict)" --> write_staff_report
+    restore_ids -- "summary with real IDs (dict)" --> write_staff_report
+    check_readability -- "patient results (list[dict])" --> write_staff_report
+    find_severe_readings -- "severe readings (list[dict])" --> write_staff_report
+    write_staff_report -- "report and review sheet (files)" --> report_files
+    report_files -- "weekly report to review (files)" --> staff_out
+    write_staff_report -. "then, after the report is written" .-> glue_outputs
 
-    IN -- "raw table (DataFrame, text)" --> V
-    V -- "clean readings (DataFrame) + rejected rows (list)" --> F
-    F -- "readings + flag_implausible (DataFrame)" --> A
-    F -- "valid week + all readings (DataFrame)" --> S
-    ROSTER -- "patient_id, first_name, language" --> D
-    A -- "adherence record (dict)" --> T
-    S -- "mean SBP/DBP (float)" --> T
-    A -- "sufficient (bool)" --> G
-    S -- "days since last reading (int / None)" --> G
-    T -- "BP category (str)" --> G
-    T -- "severe readings (list)" --> REP
-    G -- "group (str)" --> D
-    D -- "draft message (str)" --> R
-    R -- "draft + grade (float) + status (str)" --> REP
-    G -- "patient results, IDs replaced by codes (JSON str)" --> L
-    L -- "summary text (str)" --> N
-    N -. "fail → regenerate once" .-> L
-    N -- "verified or template summary (str)" --> REP
-    REP --> OUT
-    SYN -. "synthetic readings + roster (CSV)" .-> IN
-
-    CFG -.-> F & A & T & G & D & R & L
-    TPL -.-> D
-    PROMPT -.-> L
-
-    classDef atomic fill:#1f3a5f,color:#fff,stroke:#1f3a5f
-    classDef disposable fill:#dce8f5,color:#1b2a3a,stroke:#5b7fa6
-    classDef decision fill:#dce8f5,color:#1b2a3a,stroke:#c77d1a,stroke-width:3px
-    classDef fixture fill:#f5f7fa,color:#1b2a3a,stroke:#5b7fa6,stroke-dasharray:5 5
-    class A,T,R atomic
-    class V,F,S,D,L,N,REP disposable
-    class G decision
-    class SYN fixture
+    classDef atomic fill:#1F3A5F,stroke:#1F3A5F,color:#FFFFFF
+    classDef disposable fill:#DCE9F5,stroke:#5B9BD5,color:#1F3A5F
+    classDef untyped fill:#FFFFFF,stroke:#6B7280,color:#1F2937
+    classDef data fill:#F3F4F6,stroke:#6B7280,color:#1F2937
+    classDef person fill:#FFFFFF,stroke:#1F3A5F,color:#1F3A5F
+    classDef decision fill:#FFFFFF,stroke:#1F3A5F,color:#1F3A5F
+    classDef stop fill:#FDECEC,stroke:#B42318,color:#7A271A
