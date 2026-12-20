@@ -57,7 +57,7 @@ Programs change `config.yaml`, not the code: clinic name and phone, review windo
 
 ## How it works
 
-Wire diagram drawn from [WORKFLOW.md](WORKFLOW.md), following the class wire diagram standard. Boxes are drawn without a type line because WORKFLOW.md does not state whether each component is an atomic protocol or a disposable component. Source: [`docs/wire_diagram.mmd`](docs/wire_diagram.mmd). The original Session 5 diagram is in [`docs/OpenBP_wire_diagram_Tselha.pdf`](docs/OpenBP_wire_diagram_Tselha.pdf).
+Wire diagram drawn from [WORKFLOW.md](WORKFLOW.md), following the class wire diagram standard. Each box's type (atomic protocol or disposable component) comes from the component-type table in WORKFLOW.md. Thanks to Cindy Nyame for the peer-review pull request that redrew this diagram. Source: [`docs/wire_diagram.mmd`](docs/wire_diagram.mmd). The original Session 5 diagram is in [`docs/OpenBP_wire_diagram_Tselha.pdf`](docs/OpenBP_wire_diagram_Tselha.pdf).
 
 ```mermaid
 flowchart TB
@@ -66,22 +66,22 @@ flowchart TB
     config[("config.yaml")]:::data
     message_templates[("message_templates.json")]:::data
     staff_summary_prompt[("staff_summary_prompt.txt")]:::data
-    validate_input["<b>Validate input</b><br/>Keeps well-formed reading rows and sets aside rejected rows"]:::untyped
-    flag_implausible["<b>Flag implausible</b><br/>Flags readings outside the plausibility range so they are left out of averages"]:::untyped
-    find_severe_readings["<b>Find severe readings</b><br/>Lists any plausible reading at or above the severe threshold; it does not change the group"]:::untyped
-    apply_first_day_rule["<b>Apply first day rule</b><br/>Optionally drops the first day of the review week"]:::untyped
-    assess_adherence["<b>Assess adherence</b><br/>Checks the week against the home monitoring protocol and decides if readings are sufficient"]:::untyped
-    summary_statistics["<b>Summary statistics</b><br/>Computes mean BP and days since the last reading"]:::untyped
-    bp_threshold_check["<b>BP threshold check</b><br/>Compares mean BP with the threshold to give a BP category"]:::untyped
-    triage["<b>Triage</b><br/>Assigns one of four outreach groups, checking missing data first"]:::untyped
-    check_templates["<b>Check templates</b><br/>Confirms there is a message template for every group"]:::untyped
-    draft_message["<b>Draft message</b><br/>Fills the group's template with the patient's first name and clinic details"]:::untyped
-    check_readability["<b>Check readability</b><br/>Scores each draft's Flesch-Kincaid grade with textstat against the target grade"]:::untyped
-    pseudonymize_ids["<b>Pseudonymize IDs</b><br/>Replaces patient IDs with temporary codes before anything is sent"]:::untyped
-    verified_summary["<b>Verified summary</b><br/>Gets a staff summary from Claude (llm_staff_summary) and checks every number against the data, regenerating once; otherwise uses the template summary"]:::untyped
+    validate_input["<i>Disposable component</i><br/><b>Validate input</b><br/>Keeps well-formed reading rows and sets aside rejected rows"]:::disposable
+    flag_implausible["<i>Disposable component</i><br/><b>Flag implausible</b><br/>Flags readings outside the plausibility range so they are left out of averages"]:::disposable
+    find_severe_readings["<i>Atomic protocol</i><br/><b>Find severe readings</b><br/>Lists any plausible reading at or above the severe threshold; it does not change the group"]:::atomic
+    apply_first_day_rule["<i>Atomic protocol</i><br/><b>Apply first day rule</b><br/>Optionally drops the first day of the review week"]:::atomic
+    assess_adherence["<i>Atomic protocol</i><br/><b>Assess adherence</b><br/>Checks the week against the home monitoring protocol and decides if readings are sufficient"]:::atomic
+    summary_statistics["<i>Disposable component</i><br/><b>Summary statistics</b><br/>Computes mean BP and days since the last reading"]:::disposable
+    bp_threshold_check["<i>Atomic protocol</i><br/><b>BP threshold check</b><br/>Compares mean BP with the threshold to give a BP category"]:::atomic
+    triage["<i>Disposable component</i><br/><b>Triage</b><br/>Assigns one of four outreach groups, checking missing data first"]:::disposable
+    check_templates["<i>Disposable component</i><br/><b>Check templates</b><br/>Confirms there is a message template for every group"]:::disposable
+    draft_message["<i>Disposable component</i><br/><b>Draft message</b><br/>Fills the group's template with the patient's first name and clinic details"]:::disposable
+    check_readability["<i>Atomic protocol</i><br/><b>Check readability</b><br/>Scores each draft's Flesch-Kincaid grade with textstat against the target grade"]:::atomic
+    pseudonymize_ids["<i>Disposable component</i><br/><b>Pseudonymize IDs</b><br/>Replaces patient IDs with temporary codes before anything is sent"]:::disposable
+    verified_summary["<i>Disposable component</i><br/><b>Verified summary</b><br/>Gets a staff summary from Claude (llm_staff_summary) and checks every number against the data, regenerating once; otherwise uses the template summary"]:::disposable
     summary_check{"Glue rule<br/>summary came from the model, or from the template"}:::decision
-    restore_ids["<b>Restore IDs</b><br/>Puts the real patient IDs back into the model's summary"]:::untyped
-    write_staff_report["<b>Write staff report</b><br/>Writes the staff report and the review sheet"]:::untyped
+    restore_ids["<i>Disposable component</i><br/><b>Restore IDs</b><br/>Puts the real patient IDs back into the model's summary"]:::disposable
+    write_staff_report["<i>Disposable component</i><br/><b>Write staff report</b><br/>Writes the staff report and the review sheet"]:::disposable
     report_files[/"staff_review_report.html, review_sheet.csv"/]:::data
     glue_outputs[/"Output files: patient_results.json, audit_log.json"/]:::data
     staff_out(["Staff"]):::person
@@ -237,6 +237,7 @@ Two tests describe known limitations. They are marked `xfail(strict=True)`: they
 
 - **English only.** Message templates are English only. Patients with another preferred language are flagged for translation, and the Flesch-Kincaid check applies to English text only.
 - **Readings are trusted as entered.** Timing relative to medication and measurement technique can't be checked from a readings file.
+- **Severe readings don't change the draft message.** A patient with a reading of 180/120 or higher is listed at the top of the report, but keeps the group based on the weekly average and gets that group's draft (for example SYN-013 and SYN-014 get the routine message). Staff must replace the draft with the program's urgent-contact steps. Found by Cindy Nyame in peer review; a separate template for severe readings is a possible next step.
 - **Not clinically validated.** Thresholds and protocol rules come from the cited statements and can be set per program. This is a prototype tested on synthetic data only.
 
 ## Licence

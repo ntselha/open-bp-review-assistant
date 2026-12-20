@@ -38,6 +38,30 @@ Expose the same steps as a function `run(input_path, roster_path, config_path, t
 | Readings file | CSV: `pd.read_csv(path, dtype=str, keep_default_na=False)`. `.xlsx`/`.xls`: `pd.read_excel(path, dtype=str).fillna("")`. |
 | Roster file (optional) | Same reader. Build a dict keyed by `patient_id` (stripped). If the path is missing or the file doesn't exist, use an empty dict. |
 
+## Component types
+
+Every function the glue calls is either an **atomic protocol** (it applies a cited, published standard that someone else maintains; the code only implements it) or a **disposable component** (written for this project and expected to be replaced). The glue itself is not a component.
+
+| Function | Module | Type | Source or reason |
+|---|---|---|---|
+| `validate_input` | `openbp/validate_input.py` | Disposable component | Project-specific file checks |
+| `flag_implausible` | `openbp/flag_implausible.py` | Disposable component | Project-specific range rules |
+| `apply_first_day_rule` | `openbp/protocol_adherence.py` | Atomic protocol | Home BP protocol (Shimbo et al., 2020; Muntner et al., 2019) |
+| `find_severe_readings` | `openbp/bp_threshold.py` | Atomic protocol | Severe BP elevation, above 180 and/or 120 (Whelton et al., 2017) |
+| `assess_adherence` | `openbp/protocol_adherence.py` | Atomic protocol | Home BP protocol (Shimbo et al., 2020; Muntner et al., 2019) |
+| `summary_statistics` | `openbp/summary_statistics.py` | Disposable component | Simple arithmetic |
+| `bp_threshold_check` | `openbp/bp_threshold.py` | Atomic protocol | Home BP threshold 130/80 (Whelton et al., 2017) |
+| `triage` | `openbp/triage.py` | Disposable component | Project-specific ordered rules (the decision node) |
+| `check_templates` | `openbp/draft_message.py` | Disposable component | Project-specific check |
+| `draft_message` | `openbp/draft_message.py` | Disposable component | Fills approved templates; no LLM |
+| `check_readability` | `openbp/readability_node.py` | Atomic protocol | Flesch-Kincaid grade (Kincaid et al., 1975) via textstat 0.7.4 |
+| `pseudonymize_ids` | `openbp/llm_summary.py` | Disposable component | Project-specific privacy step |
+| `verified_summary` | `openbp/number_match.py` | Disposable component | Number-match check with one retry and template fallback. It calls `llm_staff_summary` (disposable: my own prompt sent to the pinned Claude model) and `template_summary` (disposable) inside it |
+| `restore_ids` | `openbp/llm_summary.py` | Disposable component | Project-specific privacy step |
+| `write_staff_report` | `openbp/staff_report.py` | Disposable component | Project-specific report |
+
+`generate_synthetic_data.py` is a test fixture, not part of the workflow.
+
 ## Steps, in order
 
 **Setup.** Load the config and templates. Build `ReadabilityConfig(target_grade=config.get("target_grade", 6.0))`.
